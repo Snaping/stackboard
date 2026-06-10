@@ -1,0 +1,1327 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StockTerm - Terminal Stock Dashboard</title>
+<style>
+:root {
+  --bg: #0a0e14;
+  --bg-secondary: #0d1117;
+  --bg-row-even: #0f1520;
+  --bg-row-odd: #0a0e14;
+  --bg-header: #111820;
+  --bg-input: #0d1117;
+  --border: #1a2233;
+  --text: #8b949e;
+  --text-bright: #c9d1d9;
+  --text-dim: #484f58;
+  --green: #00d26a;
+  --green-dim: #0a3d2a;
+  --green-bg: rgba(0, 210, 106, 0.08);
+  --red: #f85149;
+  --red-dim: #3d1418;
+  --red-bg: rgba(248, 81, 73, 0.08);
+  --yellow: #e3b341;
+  --blue: #58a6ff;
+  --cyan: #56d4dd;
+  --magenta: #bc8cff;
+  --orange: #f0883e;
+  --font: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'SF Mono', 'Consolas', 'Liberation Mono', monospace;
+  --flash-green: rgba(0, 210, 106, 0.35);
+  --flash-red: rgba(248, 81, 73, 0.35);
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.5;
+  background: var(--bg);
+  color: var(--text);
+}
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  max-height: 100vh;
+}
+
+/* === TOP BAR === */
+#topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 16px;
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  min-height: 36px;
+}
+#topbar .logo {
+  color: var(--green);
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 1px;
+}
+#topbar .logo span { color: var(--text-dim); font-weight: 400; }
+#topbar .status {
+  display: flex;
+  gap: 20px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+#topbar .status .live-dot {
+  display: inline-block;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  margin-right: 5px;
+  animation: pulse 2s infinite;
+  vertical-align: middle;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+#topbar .status .connected { color: var(--green); }
+
+/* === TOOLBAR === */
+#toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  min-height: 38px;
+}
+#search-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 3px 10px;
+  flex: 1;
+  max-width: 360px;
+}
+#search-box .icon { color: var(--text-dim); font-size: 12px; }
+#search-input {
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-bright);
+  font-family: var(--font);
+  font-size: 12px;
+  width: 100%;
+}
+#search-input::placeholder { color: var(--text-dim); }
+.toolbar-btn {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 11px;
+  padding: 4px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.toolbar-btn:hover { border-color: var(--blue); color: var(--blue); }
+.toolbar-btn.active { border-color: var(--green); color: var(--green); }
+.toolbar-separator {
+  width: 1px; height: 20px; background: var(--border);
+}
+.toolbar-label {
+  font-size: 11px;
+  color: var(--yellow);
+  margin-left: 4px;
+}
+
+/* === TABLE AREA === */
+#table-container {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+}
+#table-container::-webkit-scrollbar { width: 6px; }
+#table-container::-webkit-scrollbar-track { background: var(--bg); }
+#table-container::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+#table-container::-webkit-scrollbar-thumb:hover { background: var(--text-dim); }
+
+#stock-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+#stock-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+#stock-table thead th {
+  background: var(--bg-header);
+  color: var(--text-dim);
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 2px solid var(--border);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  transition: color 0.15s;
+  position: relative;
+}
+#stock-table thead th:hover { color: var(--text-bright); }
+#stock-table thead th.sort-asc { color: var(--green); }
+#stock-table thead th.sort-desc { color: var(--red); }
+#stock-table thead th .sort-arrow {
+  margin-left: 4px;
+  font-size: 10px;
+  opacity: 0.5;
+}
+#stock-table thead th.sort-asc .sort-arrow,
+#stock-table thead th.sort-desc .sort-arrow { opacity: 1; }
+
+/* Column widths */
+.col-rank { width: 48px; text-align: center; }
+.col-symbol { width: 100px; }
+.col-name { width: auto; }
+.col-price { width: 100px; text-align: right; }
+.col-change { width: 100px; text-align: right; }
+.col-pct { width: 90px; text-align: right; }
+.col-volume { width: 110px; text-align: right; }
+.col-high { width: 100px; text-align: right; }
+.col-low { width: 100px; text-align: right; }
+.col-spark { width: 140px; text-align: center; }
+
+#stock-table tbody tr {
+  border-bottom: 1px solid rgba(26, 34, 51, 0.5);
+  transition: background 0.1s;
+}
+#stock-table tbody tr:nth-child(even) { background: var(--bg-row-even); }
+#stock-table tbody tr:nth-child(odd) { background: var(--bg-row-odd); }
+#stock-table tbody tr:hover { background: rgba(88, 166, 255, 0.06); }
+#stock-table tbody td {
+  padding: 6px 12px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  transition: background 0.3s ease;
+}
+#stock-table tbody td.numeric {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+#stock-table tbody td.center { text-align: center; }
+#stock-table tbody td.rank-cell {
+  text-align: center;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+/* Price coloring */
+.price-up { color: var(--green) !important; }
+.price-down { color: var(--red) !important; }
+.price-flat { color: var(--text) !important; }
+
+/* Flash animation */
+@keyframes flash-green {
+  0% { background-color: var(--flash-green); }
+  100% { background-color: transparent; }
+}
+@keyframes flash-red {
+  0% { background-color: var(--flash-red); }
+  100% { background-color: transparent; }
+}
+.flash-up { animation: flash-green 0.6s ease-out; }
+.flash-down { animation: flash-red 0.6s ease-out; }
+
+/* Sparkline canvas */
+.sparkline-canvas {
+  display: block;
+  margin: 0 auto;
+}
+
+/* Symbol cell */
+.symbol-text {
+  color: var(--text-bright);
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+/* === TERMINAL PANEL === */
+#terminal-panel {
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+  background: var(--bg-secondary);
+  transition: height 0.2s ease;
+  overflow: hidden;
+}
+#terminal-panel.collapsed { height: 36px; }
+#terminal-panel.expanded { height: 220px; }
+
+#terminal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 16px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+  min-height: 36px;
+}
+#terminal-header .title {
+  color: var(--text-dim);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+#terminal-header .toggle-icon {
+  color: var(--text-dim);
+  font-size: 10px;
+  transition: transform 0.2s;
+}
+#terminal-panel.expanded #terminal-header .toggle-icon {
+  transform: rotate(180deg);
+}
+
+#terminal-output {
+  height: 140px;
+  overflow-y: auto;
+  padding: 8px 16px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+#terminal-output::-webkit-scrollbar { width: 4px; }
+#terminal-output::-webkit-scrollbar-thumb { background: var(--border); }
+.term-line { margin-bottom: 2px; }
+.term-line.cmd { color: var(--cyan); }
+.term-line.info { color: var(--text-dim); }
+.term-line.success { color: var(--green); }
+.term-line.error { color: var(--red); }
+.term-line.warn { color: var(--yellow); }
+
+#terminal-input-line {
+  display: flex;
+  align-items: center;
+  padding: 4px 16px 8px;
+  gap: 8px;
+}
+#terminal-prompt {
+  color: var(--green);
+  font-weight: 700;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+#cmd-input {
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-bright);
+  font-family: var(--font);
+  font-size: 12px;
+  flex: 1;
+}
+#cmd-input::placeholder { color: var(--text-dim); }
+
+/* === STATUS BAR === */
+#statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 16px;
+  background: var(--bg-header);
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+  min-height: 26px;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+#statusbar .left, #statusbar .right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+#statusbar kbd {
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0 5px;
+  font-size: 10px;
+  font-family: var(--font);
+  color: var(--text);
+}
+
+/* === TOAST === */
+#toast-container {
+  position: fixed;
+  bottom: 40px;
+  right: 20px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.toast {
+  background: var(--bg-header);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--green);
+  padding: 8px 16px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: var(--text-bright);
+  animation: slideIn 0.3s ease, fadeOut 0.3s ease 2.7s forwards;
+  max-width: 320px;
+}
+.toast.error { border-left-color: var(--red); }
+.toast.warn { border-left-color: var(--yellow); }
+@keyframes slideIn {
+  from { transform: translateX(100%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes fadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* === EMPTY STATE === */
+.empty-state {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--text-dim);
+}
+.empty-state .icon { font-size: 36px; margin-bottom: 12px; }
+.empty-state .msg { font-size: 14px; }
+
+/* === RESPONSIVE === */
+@media (max-width: 900px) {
+  .col-high, .col-low, .col-spark { display: none; }
+  #stock-table thead th, #stock-table tbody td { padding: 5px 8px; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- TOP BAR -->
+  <div id="topbar">
+    <div class="logo">STOCKTERM <span>v1.0</span></div>
+    <div class="status">
+      <span id="stock-count-display">Stocks: --</span>
+      <span id="update-speed">Interval: 1500ms</span>
+      <span id="last-update">Last: --</span>
+      <span class="connected"><span class="live-dot"></span>LIVE</span>
+    </div>
+  </div>
+
+  <!-- TOOLBAR -->
+  <div id="toolbar">
+    <div id="search-box">
+      <span class="icon">&#x2315;</span>
+      <input type="text" id="search-input" placeholder="Search symbol or name... (Ctrl+K)">
+    </div>
+    <button class="toolbar-btn" id="btn-export-csv" title="Export CSV">&#x2913; CSV</button>
+    <button class="toolbar-btn" id="btn-export-json" title="Export JSON">{ } JSON</button>
+    <div class="toolbar-separator"></div>
+    <button class="toolbar-btn" id="btn-save-layout" title="Save Layout">&#x2691; Save</button>
+    <button class="toolbar-btn" id="btn-load-layout" title="Load Layout">&#x21BB; Load</button>
+    <div class="toolbar-separator"></div>
+    <button class="toolbar-btn" id="btn-toggle-spark" title="Toggle Sparklines">&#x25E0; Spark</button>
+    <button class="toolbar-btn" id="btn-pause" title="Pause/Resume">&#x25AE;&#x25AE; Pause</button>
+    <span class="toolbar-label" id="filter-label"></span>
+  </div>
+
+  <!-- TABLE -->
+  <div id="table-container">
+    <table id="stock-table">
+      <thead>
+        <tr>
+          <th class="col-rank" data-col="rank">#<span class="sort-arrow"></span></th>
+          <th class="col-symbol" data-col="symbol">Symbol<span class="sort-arrow"></span></th>
+          <th class="col-name" data-col="name">Name<span class="sort-arrow"></span></th>
+          <th class="col-price" data-col="price">Price<span class="sort-arrow"></span></th>
+          <th class="col-change" data-col="change">Change<span class="sort-arrow"></span></th>
+          <th class="col-pct" data-col="pct">Chg%<span class="sort-arrow"></span></th>
+          <th class="col-volume" data-col="volume">Volume<span class="sort-arrow"></span></th>
+          <th class="col-high" data-col="high">High<span class="sort-arrow"></span></th>
+          <th class="col-low" data-col="low">Low<span class="sort-arrow"></span></th>
+          <th class="col-spark" data-col="spark">Trend<span class="sort-arrow"></span></th>
+        </tr>
+      </thead>
+      <tbody id="stock-tbody"></tbody>
+    </table>
+    <div class="empty-state" id="empty-state" style="display:none;">
+      <div class="icon">&#x2298;</div>
+      <div class="msg">No stocks match your filter</div>
+    </div>
+  </div>
+
+  <!-- TERMINAL -->
+  <div id="terminal-panel" class="collapsed">
+    <div id="terminal-header">
+      <span class="title">&#x25B8; Terminal</span>
+      <span class="toggle-icon">&#x25B2;</span>
+    </div>
+    <div id="terminal-output"></div>
+    <div id="terminal-input-line">
+      <span id="terminal-prompt">&#x276F;</span>
+      <input type="text" id="cmd-input" placeholder="Type command... (try: help)">
+    </div>
+  </div>
+
+  <!-- STATUS BAR -->
+  <div id="statusbar">
+    <div class="left">
+      <span><kbd>/</kbd> Command</span>
+      <span><kbd>Ctrl+K</kbd> Search</span>
+      <span><kbd>Ctrl+E</kbd> CSV</span>
+      <span><kbd>Ctrl+J</kbd> JSON</span>
+      <span><kbd>Space</kbd> Pause</span>
+    </div>
+    <div class="right">
+      <span id="market-status">Market: SIM</span>
+      <span id="clock">--:--:--</span>
+    </div>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script>
+// ============================================================
+// STOCK DATA DEFINITION
+// ============================================================
+const STOCK_DEFS = [
+  { symbol: 'AAPL', name: 'Apple Inc.', price: 195.40 },
+  { symbol: 'MSFT', name: 'Microsoft Corp.', price: 428.50 },
+  { symbol: 'GOOGL', name: 'Alphabet Inc.', price: 178.20 },
+  { symbol: 'AMZN', name: 'Amazon.com Inc.', price: 198.50 },
+  { symbol: 'NVDA', name: 'NVIDIA Corp.', price: 132.60 },
+  { symbol: 'META', name: 'Meta Platforms', price: 595.30 },
+  { symbol: 'TSLA', name: 'Tesla Inc.', price: 178.10 },
+  { symbol: 'BRK.B', name: 'Berkshire Hathaway', price: 458.70 },
+  { symbol: 'JPM', name: 'JPMorgan Chase', price: 248.90 },
+  { symbol: 'V', name: 'Visa Inc.', price: 312.40 },
+  { symbol: 'JNJ', name: 'Johnson & Johnson', price: 148.20 },
+  { symbol: 'WMT', name: 'Walmart Inc.', price: 92.80 },
+  { symbol: 'PG', name: 'Procter & Gamble', price: 172.50 },
+  { symbol: 'MA', name: 'Mastercard Inc.', price: 528.60 },
+  { symbol: 'UNH', name: 'UnitedHealth Group', price: 298.40 },
+  { symbol: 'HD', name: 'Home Depot', price: 385.70 },
+  { symbol: 'DIS', name: 'Walt Disney Co.', price: 112.90 },
+  { symbol: 'BAC', name: 'Bank of America', price: 44.80 },
+  { symbol: 'NFLX', name: 'Netflix Inc.', price: 728.50 },
+  { symbol: 'ADBE', name: 'Adobe Inc.', price: 468.30 },
+  { symbol: 'CRM', name: 'Salesforce Inc.', price: 268.90 },
+  { symbol: 'INTC', name: 'Intel Corp.', price: 22.40 },
+  { symbol: 'AMD', name: 'Advanced Micro', price: 118.70 },
+  { symbol: 'CSCO', name: 'Cisco Systems', price: 58.40 },
+  { symbol: 'PEP', name: 'PepsiCo Inc.', price: 138.60 },
+  { symbol: 'KO', name: 'Coca-Cola Co.', price: 62.80 },
+  { symbol: 'NKE', name: 'Nike Inc.', price: 68.50 },
+  { symbol: 'PFE', name: 'Pfizer Inc.', price: 24.80 },
+  { symbol: 'TMO', name: 'Thermo Fisher', price: 498.30 },
+  { symbol: 'ABT', name: 'Abbott Labs', price: 128.90 },
+  { symbol: 'COST', name: 'Costco Wholesale', price: 948.50 },
+  { symbol: 'MRK', name: 'Merck & Co.', price: 108.70 },
+  { symbol: 'AVGO', name: 'Broadcom Inc.', price: 168.40 },
+  { symbol: 'ORCL', name: 'Oracle Corp.', price: 198.60 },
+  { symbol: 'ACN', name: 'Accenture plc', price: 298.80 },
+  { symbol: 'TXN', name: 'Texas Instruments', price: 198.50 },
+  { symbol: 'QCOM', name: 'Qualcomm Inc.', price: 178.30 },
+  { symbol: 'IBM', name: 'IBM Corp.', price: 238.70 },
+  { symbol: 'NOW', name: 'ServiceNow Inc.', price: 898.40 },
+  { symbol: 'PANW', name: 'Palo Alto Networks', price: 178.90 },
+];
+
+// ============================================================
+// UTILITY FUNCTIONS
+// ============================================================
+function rand(min, max) { return Math.random() * (max - min) + min; }
+function randInt(min, max) { return Math.floor(rand(min, max + 1)); }
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function formatNum(n) {
+  if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+  if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+  return n.toString();
+}
+function formatPrice(n) { return n.toFixed(2); }
+function formatPct(n) { return (n >= 0 ? '+' : '') + n.toFixed(2) + '%'; }
+function formatChange(n) { return (n >= 0 ? '+' : '') + n.toFixed(2); }
+function timeStr(d) { return d.toTimeString().slice(0, 8); }
+
+// ============================================================
+// STOCK CLASS
+// ============================================================
+class Stock {
+  constructor(def) {
+    this.symbol = def.symbol;
+    this.name = def.name;
+    this.basePrice = def.price;
+    this.prevClose = def.price * (1 + rand(-0.015, 0.015));
+    this.price = def.price;
+    this.open = def.price * (1 + rand(-0.005, 0.005));
+    this.high = this.price;
+    this.low = this.price;
+    this.volume = randInt(500000, 50000000);
+    this.history = [];
+    this.change = this.price - this.prevClose;
+    this.pct = (this.change / this.prevClose) * 100;
+    this._initHistory();
+  }
+
+  _initHistory() {
+    let p = this.prevClose * (1 + rand(-0.03, 0.03));
+    for (let i = 0; i < 40; i++) {
+      p += p * rand(-0.008, 0.008);
+      p = Math.max(p, this.basePrice * 0.85);
+      this.history.push(parseFloat(p.toFixed(2)));
+    }
+    this.history[this.history.length - 1] = this.price;
+  }
+
+  tick() {
+    const oldPrice = this.price;
+    const volatility = this.basePrice > 200 ? 0.003 : 0.005;
+    const drift = rand(-volatility, volatility);
+    this.price = Math.max(0.01, parseFloat((this.price * (1 + drift)).toFixed(2)));
+
+    this.change = this.price - this.prevClose;
+    this.pct = (this.change / this.prevClose) * 100;
+
+    if (this.price > this.high) this.high = this.price;
+    if (this.price < this.low) this.low = this.price;
+
+    this.volume += randInt(1000, 100000);
+
+    this.history.push(this.price);
+    if (this.history.length > 40) this.history.shift();
+
+    if (this.price === oldPrice) return null;
+    return this.price > oldPrice ? 'up' : 'down';
+  }
+}
+
+// ============================================================
+// SPARKLINE RENDERER (Canvas)
+// ============================================================
+class Sparkline {
+  static draw(canvas, data, isUp) {
+    if (!canvas || !data || data.length < 2) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    const dpr = window.devicePixelRatio || 1;
+
+    canvas.style.width = (w / dpr) + 'px';
+    canvas.style.height = (h / dpr) + 'px';
+
+    ctx.clearRect(0, 0, w, h);
+
+    const min = Math.min(...data);
+    const max = Math.max(...data);
+    const range = max - min || 1;
+    const pad = 4 * dpr;
+    const plotW = w - pad * 2;
+    const plotH = h - pad * 2;
+
+    const pts = data.map((v, i) => ({
+      x: pad + (i / (data.length - 1)) * plotW,
+      y: pad + plotH - ((v - min) / range) * plotH
+    }));
+
+    const color = isUp ? [0, 210, 106] : [248, 81, 73];
+
+    // Gradient fill
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, `rgba(${color},0.18)`);
+    grad.addColorStop(1, `rgba(${color},0.01)`);
+
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) {
+      const cpx = (pts[i - 1].x + pts[i].x) / 2;
+      ctx.bezierCurveTo(cpx, pts[i - 1].y, cpx, pts[i].y, pts[i].x, pts[i].y);
+    }
+    ctx.lineTo(pts[pts.length - 1].x, h);
+    ctx.lineTo(pts[0].x, h);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // Line
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) {
+      const cpx = (pts[i - 1].x + pts[i].x) / 2;
+      ctx.bezierCurveTo(cpx, pts[i - 1].y, cpx, pts[i].y, pts[i].x, pts[i].y);
+    }
+    ctx.strokeStyle = `rgba(${color},0.85)`;
+    ctx.lineWidth = 1.5 * dpr;
+    ctx.stroke();
+
+    // End dot
+    const last = pts[pts.length - 1];
+    ctx.beginPath();
+    ctx.arc(last.x, last.y, 2.5 * dpr, 0, Math.PI * 2);
+    ctx.fillStyle = `rgb(${color})`;
+    ctx.fill();
+  }
+}
+
+// ============================================================
+// TERMINAL / COMMAND PROCESSOR
+// ============================================================
+class Terminal {
+  constructor(outputEl) {
+    this.outputEl = outputEl;
+    this.history = [];
+    this.historyIdx = -1;
+  }
+
+  log(text, cls = 'info') {
+    const line = document.createElement('div');
+    line.className = 'term-line ' + cls;
+    line.textContent = text;
+    this.outputEl.appendChild(line);
+    this.outputEl.scrollTop = this.outputEl.scrollHeight;
+  }
+
+  process(cmd, db) {
+    cmd = cmd.trim();
+    if (!cmd) return;
+    this.log('\u276F ' + cmd, 'cmd');
+    this.history.push(cmd);
+    this.historyIdx = this.history.length;
+
+    const parts = cmd.split(/\s+/);
+    const action = parts[0].toLowerCase();
+
+    switch (action) {
+      case 'help': this._help(); break;
+
+      case 'sort': {
+        const col = parts[1];
+        const dir = parts[2] || 'desc';
+        const ok = ['symbol','price','change','pct','volume','high','low','name'];
+        if (!col || !ok.includes(col)) {
+          this.log('Usage: sort <' + ok.join('|') + '> [asc|desc]', 'error');
+          return;
+        }
+        db.sortBy(col, dir === 'asc' ? 'asc' : 'desc');
+        this.log('Sorted by ' + col + ' ' + (dir === 'asc' ? '\u2191' : '\u2193'), 'success');
+        break;
+      }
+
+      case 'filter': {
+        const expr = parts.slice(1).join(' ');
+        if (!expr) { db.clearFilter(); this.log('Filter cleared', 'success'); return; }
+        try {
+          const n = db.applyExprFilter(expr);
+          this.log('Filter: ' + expr + ' (' + n + ' matches)', 'success');
+        } catch (e) { this.log('Error: ' + e.message, 'error'); }
+        break;
+      }
+
+      case 'search': {
+        const q = parts.slice(1).join(' ');
+        document.getElementById('search-input').value = q;
+        db.searchQuery = q;
+        db.renderTable();
+        this.log('Search: "' + q + '"', 'success');
+        break;
+      }
+
+      case 'clear':
+        db.clearFilter();
+        db.searchQuery = '';
+        document.getElementById('search-input').value = '';
+        db.renderTable();
+        this.log('Filters cleared', 'success');
+        break;
+
+      case 'export': {
+        const fmt = (parts[1] || 'csv').toLowerCase();
+        if (fmt === 'csv') { db.exportCSV(); this.log('Exported CSV', 'success'); }
+        else if (fmt === 'json') { db.exportJSON(); this.log('Exported JSON', 'success'); }
+        else this.log('Usage: export [csv|json]', 'error');
+        break;
+      }
+
+      case 'speed': {
+        const ms = parseInt(parts[1]);
+        if (isNaN(ms) || ms < 200 || ms > 10000) {
+          this.log('Usage: speed <200-10000>', 'error'); return;
+        }
+        db.setUpdateSpeed(ms);
+        this.log('Speed: ' + ms + 'ms', 'success');
+        break;
+      }
+
+      case 'snapshot': {
+        const name = parts[1] || 'default';
+        db.saveLayout(name);
+        this.log('Snapshot saved: "' + name + '"', 'success');
+        break;
+      }
+
+      case 'load': {
+        const name = parts[1] || 'default';
+        if (db.loadLayout(name)) this.log('Loaded: "' + name + '"', 'success');
+        else this.log('Not found: "' + name + '"', 'error');
+        break;
+      }
+
+      case 'snapshots': {
+        const s = db.listSnapshots();
+        this.log(s.length ? 'Snapshots: ' + s.join(', ') : 'No snapshots', 'info');
+        break;
+      }
+
+      case 'pause':
+        db.togglePause();
+        this.log(db.paused ? 'Paused' : 'Resumed', 'success');
+        break;
+
+      case 'top':
+        db.sortBy('pct', 'desc');
+        this.log('Top gainers', 'success');
+        break;
+
+      case 'bottom':
+        db.sortBy('pct', 'asc');
+        this.log('Top losers', 'success');
+        break;
+
+      case 'reset':
+        db.resetState();
+        this.log('Reset to defaults', 'success');
+        break;
+
+      default:
+        this.log('Unknown: "' + action + '". Type "help".', 'error');
+    }
+  }
+
+  _help() {
+    [
+      '\u2500\u2500 Commands \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500',
+      '  sort <col> [asc|desc]  Sort (price,pct,volume,change,symbol,name)',
+      '  filter <expr>          Filter (e.g. price>100, pct<-2)',
+      '  search <query>         Search symbol/name',
+      '  clear                  Clear filters',
+      '  export [csv|json]      Export current view',
+      '  speed <ms>             Update interval (200-10000)',
+      '  pause                  Pause/resume updates',
+      '  top / bottom           Top gainers / losers',
+      '  snapshot [name]        Save layout',
+      '  load [name]            Load layout',
+      '  snapshots              List snapshots',
+      '  reset                  Reset all',
+      '\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500',
+    ].forEach(l => this.log(l, 'info'));
+  }
+}
+
+// ============================================================
+// MAIN DASHBOARD CONTROLLER
+// ============================================================
+class Dashboard {
+  constructor() {
+    this.stocks = STOCK_DEFS.map(d => new Stock(d));
+    this.sortCol = 'pct';
+    this.sortDir = 'desc';
+    this.searchQuery = '';
+    this.exprFilter = null;
+    this.paused = false;
+    this.updateInterval = 1500;
+    this.showSparklines = true;
+    this._timer = null;
+    this._prevPrices = {};
+
+    this.tbody = document.getElementById('stock-tbody');
+    this.terminal = new Terminal(document.getElementById('terminal-output'));
+  }
+
+  init() {
+    this._bindEvents();
+    this._loadSavedLayout();
+    this._startUpdates();
+    this._startClock();
+    this.terminal.log('StockTerm v1.0 ready. ' + this.stocks.length + ' stocks tracked.', 'success');
+    this.terminal.log('Press / to open terminal. Type "help" for commands.', 'info');
+    this.renderTable();
+    this._updateSortUI();
+    document.getElementById('btn-toggle-spark').classList.add('active');
+  }
+
+  // ---- DATA SIMULATION ----
+  _startUpdates() {
+    if (this._timer) clearInterval(this._timer);
+    this._timer = setInterval(() => {
+      if (this.paused) return;
+      this._tick();
+    }, this.updateInterval);
+  }
+
+  _tick() {
+    this.stocks.forEach(s => { this._prevPrices[s.symbol] = s.price; });
+    const count = Math.ceil(this.stocks.length * rand(0.3, 0.6));
+    const idxs = new Set();
+    while (idxs.size < count) idxs.add(randInt(0, this.stocks.length - 1));
+    const changed = new Set();
+    idxs.forEach(i => {
+      if (this.stocks[i].tick()) changed.add(this.stocks[i].symbol);
+    });
+    this.renderTable(changed);
+    document.getElementById('last-update').textContent = 'Last: ' + timeStr(new Date());
+  }
+
+  setUpdateSpeed(ms) {
+    this.updateInterval = clamp(ms, 200, 10000);
+    this._startUpdates();
+    document.getElementById('update-speed').textContent = 'Interval: ' + this.updateInterval + 'ms';
+  }
+
+  togglePause() {
+    this.paused = !this.paused;
+    const btn = document.getElementById('btn-pause');
+    btn.textContent = this.paused ? '\u25B6 Resume' : '\u25AE\u25AE Pause';
+    btn.classList.toggle('active', this.paused);
+    showToast(this.paused ? 'Updates paused' : 'Updates resumed');
+  }
+
+  // ---- SORT ----
+  sortBy(col, dir) {
+    if (this.sortCol === col && !dir) {
+      this.sortDir = this.sortDir === 'asc' ? 'desc' : 'asc';
+    } else {
+      this.sortCol = col;
+      this.sortDir = dir || 'desc';
+    }
+    this._updateSortUI();
+    this.renderTable();
+  }
+
+  _updateSortUI() {
+    document.querySelectorAll('#stock-table thead th').forEach(th => {
+      th.classList.remove('sort-asc', 'sort-desc');
+      th.querySelector('.sort-arrow').textContent = '';
+    });
+    const th = document.querySelector('th[data-col="' + this.sortCol + '"]');
+    if (th) {
+      th.classList.add(this.sortDir === 'asc' ? 'sort-asc' : 'sort-desc');
+      th.querySelector('.sort-arrow').textContent = this.sortDir === 'asc' ? ' \u25B2' : ' \u25BC';
+    }
+  }
+
+  _sortStocks(arr) {
+    const col = this.sortCol, dir = this.sortDir === 'asc' ? 1 : -1;
+    return [...arr].sort((a, b) => {
+      let va, vb;
+      if (col === 'symbol' || col === 'name') return a[col].localeCompare(b[col]) * dir;
+      switch (col) {
+        case 'price': va = a.price; vb = b.price; break;
+        case 'change': va = a.change; vb = b.change; break;
+        case 'pct': va = a.pct; vb = b.pct; break;
+        case 'volume': va = a.volume; vb = b.volume; break;
+        case 'high': va = a.high; vb = b.high; break;
+        case 'low': va = a.low; vb = b.low; break;
+        default: va = a.pct; vb = b.pct;
+      }
+      return (va - vb) * dir;
+    });
+  }
+
+  // ---- FILTER ----
+  _filterStocks() {
+    let s = this.stocks;
+    if (this.searchQuery) {
+      const q = this.searchQuery.toLowerCase();
+      s = s.filter(st => st.symbol.toLowerCase().includes(q) || st.name.toLowerCase().includes(q));
+    }
+    if (this.exprFilter) s = s.filter(st => this._evalFilter(st));
+    return s;
+  }
+
+  applyExprFilter(expr) {
+    const m = expr.match(/^(\w+)\s*(>=|<=|!=|>|<|=)\s*(.+)$/);
+    if (!m) throw new Error('Format: field op value (e.g. price>100)');
+    const [, field, op, raw] = m;
+    const fields = ['price','pct','change','volume','high','low','symbol','name'];
+    if (!fields.includes(field)) throw new Error('Field: ' + fields.join(','));
+    const val = isNaN(parseFloat(raw)) ? raw.replace(/['"]/g, '') : parseFloat(raw);
+    this.exprFilter = { field, op, val };
+    document.getElementById('filter-label').textContent = 'Filter: ' + expr;
+    const r = this._filterStocks();
+    this.renderTable();
+    return r.length;
+  }
+
+  clearFilter() {
+    this.exprFilter = null;
+    document.getElementById('filter-label').textContent = '';
+    this.renderTable();
+  }
+
+  _evalFilter(st) {
+    const { field, op, val } = this.exprFilter;
+    if (field === 'symbol' || field === 'name') {
+      const v = st[field].toLowerCase(), c = String(val).toLowerCase();
+      return op === '=' ? v === c : op === '!=' ? v !== c : false;
+    }
+    const v = st[field];
+    switch (op) {
+      case '>': return v > val; case '<': return v < val;
+      case '>=': return v >= val; case '<=': return v <= val;
+      case '=': return v === val; case '!=': return v !== val;
+      default: return true;
+    }
+  }
+
+  // ---- RENDER ----
+  renderTable(changedSet) {
+    const filtered = this._filterStocks();
+    const sorted = this._sortStocks(filtered);
+    const empty = document.getElementById('empty-state');
+
+    if (!sorted.length) {
+      this.tbody.innerHTML = '';
+      empty.style.display = 'block';
+      document.getElementById('stock-count-display').textContent = 'Stocks: 0';
+      return;
+    }
+    empty.style.display = 'none';
+    document.getElementById('stock-count-display').textContent = 'Stocks: ' + sorted.length;
+
+    const dpr = window.devicePixelRatio || 1;
+    const frag = document.createDocumentFragment();
+
+    sorted.forEach((st, i) => {
+      const tr = document.createElement('tr');
+      const prev = this._prevPrices[st.symbol];
+      const didChange = changedSet && changedSet.has(st.symbol);
+      const dir = didChange ? (st.price > prev ? 'up' : 'down') : null;
+      const cls = st.pct > 0 ? 'price-up' : st.pct < 0 ? 'price-down' : 'price-flat';
+
+      // Rank
+      let td = document.createElement('td');
+      td.className = 'rank-cell';
+      td.textContent = i + 1;
+      tr.appendChild(td);
+
+      // Symbol
+      td = document.createElement('td');
+      td.innerHTML = '<span class="symbol-text">' + st.symbol + '</span>';
+      tr.appendChild(td);
+
+      // Name
+      td = document.createElement('td');
+      td.textContent = st.name;
+      td.title = st.name;
+      tr.appendChild(td);
+
+      // Price
+      td = document.createElement('td');
+      td.className = 'numeric ' + cls;
+      td.textContent = formatPrice(st.price);
+      if (didChange) td.classList.add(dir === 'up' ? 'flash-up' : 'flash-down');
+      tr.appendChild(td);
+
+      // Change
+      td = document.createElement('td');
+      td.className = 'numeric ' + cls;
+      td.textContent = formatChange(st.change);
+      if (didChange) td.classList.add(dir === 'up' ? 'flash-up' : 'flash-down');
+      tr.appendChild(td);
+
+      // Pct
+      td = document.createElement('td');
+      td.className = 'numeric ' + cls;
+      td.textContent = formatPct(st.pct);
+      if (didChange) td.classList.add(dir === 'up' ? 'flash-up' : 'flash-down');
+      tr.appendChild(td);
+
+      // Volume
+      td = document.createElement('td');
+      td.className = 'numeric';
+      td.textContent = formatNum(st.volume);
+      tr.appendChild(td);
+
+      // High
+      td = document.createElement('td');
+      td.className = 'numeric price-up';
+      td.textContent = formatPrice(st.high);
+      tr.appendChild(td);
+
+      // Low
+      td = document.createElement('td');
+      td.className = 'numeric price-down';
+      td.textContent = formatPrice(st.low);
+      tr.appendChild(td);
+
+      // Sparkline
+      td = document.createElement('td');
+      td.className = 'center';
+      if (this.showSparklines) {
+        const c = document.createElement('canvas');
+        c.className = 'sparkline-canvas';
+        c.width = 120 * dpr;
+        c.height = 32 * dpr;
+        c.style.width = '120px';
+        c.style.height = '32px';
+        td.appendChild(c);
+        ((canvas, data, up) => {
+          requestAnimationFrame(() => Sparkline.draw(canvas, data, up));
+        })(c, st.history, st.pct >= 0);
+      } else {
+        td.textContent = st.pct >= 0 ? '\u25B2' : '\u25BC';
+        td.className = 'center ' + cls;
+      }
+      tr.appendChild(td);
+
+      frag.appendChild(tr);
+    });
+
+    this.tbody.innerHTML = '';
+    this.tbody.appendChild(frag);
+  }
+
+  // ---- EXPORT ----
+  exportCSV() {
+    const data = this._sortStocks(this._filterStocks());
+    const hdr = ['Rank','Symbol','Name','Price','Change','Chg%','Volume','High','Low'];
+    const rows = data.map((s, i) => [
+      i + 1, s.symbol, '"' + s.name + '"', formatPrice(s.price),
+      formatChange(s.change), formatPct(s.pct), s.volume,
+      formatPrice(s.high), formatPrice(s.low)
+    ]);
+    this._dl([hdr.join(','), ...rows.map(r => r.join(','))].join('\n'), 'stockterm.csv', 'text/csv');
+    showToast('CSV exported');
+  }
+
+  exportJSON() {
+    const data = this._sortStocks(this._filterStocks());
+    const obj = {
+      exported: new Date().toISOString(),
+      count: data.length,
+      stocks: data.map((s, i) => ({
+        rank: i + 1, symbol: s.symbol, name: s.name,
+        price: s.price, change: +s.change.toFixed(2),
+        pct: +s.pct.toFixed(2), volume: s.volume,
+        high: s.high, low: s.low,
+        history: s.history.map(h => +h.toFixed(2))
+      }))
+    };
+    this._dl(JSON.stringify(obj, null, 2), 'stockterm.json', 'application/json');
+    showToast('JSON exported');
+  }
+
+  _dl(content, name, type) {
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  // ---- LAYOUT SNAPSHOTS ----
+  saveLayout(name) {
+    const snaps = this._getSnaps();
+    snaps[name] = {
+      name, saved: new Date().toISOString(),
+      sortCol: this.sortCol, sortDir: this.sortDir,
+      searchQuery: this.searchQuery,
+      exprFilter: this.exprFilter,
+      showSparklines: this.showSparklines,
+      updateInterval: this.updateInterval,
+    };
+    localStorage.setItem('stockterm_snaps', JSON.stringify(snaps));
+    showToast('Layout "' + name + '" saved');
+  }
+
+  loadLayout(name) {
+    const snaps = this._getSnaps();
+    if (!snaps[name]) return false;
+    const l = snaps[name];
+    this.sortCol = l.sortCol || 'pct';
+    this.sortDir = l.sortDir || 'desc';
+    this.searchQuery = l.searchQuery || '';
+    this.exprFilter = l.exprFilter || null;
+    this.showSparklines = l.showSparklines !== false;
+    if (l.updateInterval) this.setUpdateSpeed(l.updateInterval);
+    document.getElementById('search-input').value = this.searchQuery;
+    document.getElementById('filter-label').textContent =
+      this.exprFilter ? 'Filter: ' + this.exprFilter.field + this.exprFilter.op + this.exprFilter.val : '';
+    document.getElementById('btn-toggle-spark').classList.toggle('active', this.showSparklines);
+    this._updateSortUI();
+    this.renderTable();
+    showToast('Layout "' + name + '" loaded');
+    return true;
+  }
+
+  listSnapshots() { return Object.keys(this._getSnaps()); }
+
+  _getSnaps() {
+    try { return JSON.parse(localStorage.getItem('stockterm_snaps') || '{}'); }
+    catch { return {}; }
+  }
+
+  _loadSavedLayout() {
+    const s = this._getSnaps();
+    if (s['default']) this.loadLayout('default');
+  }
+
+  resetState() {
+    this.sortCol = 'pct'; this.sortDir = 'desc';
+    this.searchQuery = ''; this.exprFilter = null;
+    this.showSparklines = true; this.paused = false;
+    this.setUpdateSpeed(1500);
+    document.getElementById('search-input').value = '';
+    document.getElementById('filter-label').textContent = '';
+    document.getElementById('btn-toggle-spark').classList.add('active');
+    const pb = document.getElementById('btn-pause');
+    pb.textContent = '\u25AE\u25AE Pause'; pb.classList.remove('active');
+    this._updateSortUI(); this.renderTable();
+  }
+
+  _startClock() {
+    const el = document.getElementById('clock');
+    const tick = () => { el.textContent = timeStr(new Date()); };
+    tick(); setInterval(tick, 1000);
+  }
+
+  // ---- EVENTS ----
+  _bindEvents() {
+    // Header sort
+    document.querySelectorAll('#stock-table thead th').forEach(th => {
+      th.addEventListener('click', () => {
+        const col = th.dataset.col;
+        if (col === 'spark' || col === 'rank') return;
+        this.sortBy(col);
+      });
+    });
+
+    // Search
+    const si = document.getElementById('search-input');
+    let st;
+    si.addEventListener('input', () => {
+      clearTimeout(st);
+      st = setTimeout(() => { this.searchQuery = si.value.trim(); this.renderTable(); }, 150);
+    });
+
+    // Terminal toggle
+    const tp = document.getElementById('terminal-panel');
+    document.getElementById('terminal-header').addEventListener('click', () => {
+      tp.classList.toggle('collapsed');
+      tp.classList.toggle('expanded');
+      if (tp.classList.contains('expanded'))
+        setTimeout(() => document.getElementById('cmd-input').focus(), 200);
+    });
+
+    // Command input
+    const ci = document.getElementById('cmd-input');
+    ci.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        this.terminal.process(ci.value, this);
+        ci.value = '';
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (this.terminal.history.length) {
+          this.terminal.historyIdx = Math.max(0, (this.terminal.historyIdx ?? this.terminal.history.length) - 1);
+          ci.value = this.terminal.history[this.terminal.historyIdx] || '';
+        }
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (this.terminal.history.length) {
+          this.terminal.historyIdx = Math.min(this.terminal.history.length, (this.terminal.historyIdx ?? 0) + 1);
+          ci.value = this.terminal.history[this.terminal.historyIdx] || '';
+        }
+      }
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+        e.preventDefault(); si.focus(); si.select();
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'e') {
+        e.preventDefault(); this.exportCSV();
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'j') {
+        e.preventDefault(); this.exportJSON();
+      }
+      if (e.key === '/' && document.activeElement.tagName !== 'INPUT') {
+        e.preventDefault();
+        tp.classList.remove('collapsed'); tp.classList.add('expanded');
+        setTimeout(() => ci.focus(), 200);
+      }
+      if (e.key === ' ' && document.activeElement.tagName !== 'INPUT') {
+        e.preventDefault(); this.togglePause();
+      }
+      if (e.key === 'Escape') {
+        if (document.activeElement === ci) {
+          tp.classList.add('collapsed'); tp.classList.remove('expanded');
+        } else if (document.activeElement === si) {
+          si.value = ''; this.searchQuery = ''; this.renderTable(); si.blur();
+        }
+      }
+    });
+
+    // Buttons
+    document.getElementById('btn-export-csv').addEventListener('click', () => this.exportCSV());
+    document.getElementById('btn-export-json').addEventListener('click', () => this.exportJSON());
+    document.getElementById('btn-save-layout').addEventListener('click', () => {
+      const n = prompt('Snapshot name:', 'default');
+      if (n) this.saveLayout(n);
+    });
+    document.getElementById('btn-load-layout').addEventListener('click', () => {
+      const snaps = this.listSnapshots();
+      if (!snaps.length) { showToast('No snapshots', 'warn'); return; }
+      const n = prompt('Load snapshot:\n(' + snaps.join(', ') + ')', 'default');
+      if (n && !this.loadLayout(n)) showToast('Not found: ' + n, 'error');
+    });
+    document.getElementById('btn-toggle-spark').addEventListener('click', () => {
+      this.showSparklines = !this.showSparklines;
+      document.getElementById('btn-toggle-spark').classList.toggle('active', this.showSparklines);
+      this.renderTable();
+      showToast('Sparklines ' + (this.showSparklines ? 'ON' : 'OFF'));
+    });
+    document.getElementById('btn-pause').addEventListener('click', () => this.togglePause());
+  }
+}
+
+// ============================================================
+// TOAST
+// ============================================================
+function showToast(msg, type = 'info') {
+  const c = document.getElementById('toast-container');
+  const t = document.createElement('div');
+  t.className = 'toast' + (type === 'error' ? ' error' : type === 'warn' ? ' warn' : '');
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(() => { if (t.parentNode) t.parentNode.removeChild(t); }, 3000);
+}
+
+// ============================================================
+// BOOT
+// ============================================================
+document.addEventListener('DOMContentLoaded', () => {
+  window._db = new Dashboard();
+  window._db.init();
+});
+</script>
+</body>
+</html>
